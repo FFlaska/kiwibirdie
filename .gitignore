@@ -1,0 +1,11 @@
+# builds
+target/
+trainer/target/
+# downloaded tools, virtual environment, training data, logs and match results
+ext/
+.venv/
+data/
+nets/checkpoints/
+*.log
+# remove this line's file before publishing
+PUBLISH-CHECKLIST.md

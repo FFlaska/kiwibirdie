@@ -1,0 +1,18 @@
+[package]
+name = "net-trainer"
+version = "0.1.0"
+edition = "2024"
+description = "Network recipe for the bullet trainer (https://github.com/jw1912/bullet)"
+
+[dependencies]
+bullet_lib = { path = "../ext/bullet/crates/bullet_lib", features = ["cuda"] }
+sfbinpack = "0.6.4"
+
+[profile.release]
+debug = false
+
+[workspace]
+
+[[bin]]
+name = "net-trainer"
+path = "src/main.rs"

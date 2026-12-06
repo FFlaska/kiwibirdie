@@ -1,0 +1,100 @@
+# Kiwi
+
+A UCI chess engine written in Rust: an alpha-beta search with a small neural network (NNUE)
+for evaluation.
+
+It plays on Lichess as **[kiwibirdie](https://lichess.org/@/kiwibirdie)**, at about 2900-3000
+(bot ratings).
+
+## Building
+
+Needs a Rust toolchain (https://rustup.rs) and an x86-64 processor with AVX2.
+
+```
+cargo build --release
+target/release/kiwi bench        # searches six positions and prints the node count
+```
+
+The network (`nets/kiwi.nnue`) is built into the program, so the one file
+`target/release/kiwi` is the whole engine.
+
+## Using it
+
+Kiwi speaks the UCI protocol when started as `kiwi uci`; add `--threads N` to fix the number of
+search threads. `tools/kiwi-uci` is a ready-made wrapper for chess GUIs and for lichess-bot.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `Hash` | 64 | Memory for the search, in MB |
+| `Threads` | 1 | Search threads (up to 8) |
+| `EvalFile` | built in | Load a different network file |
+| `Ponder` | false | The GUI may let Kiwi think on the opponent's time |
+| `contempt` | 10 | How much worse than level a draw counts for Kiwi's own side, in centipawns |
+
+The other options that `uci` lists are the search's internal constants and feature switches,
+exposed so that match runners and tuners can set them. Leave them alone for normal play.
+
+Other commands: `kiwi bench`, `kiwi perft`, `kiwi eval --fen "..."`, `kiwi checkacc` (self-test of
+the network's incremental update), `kiwi help`.
+
+## What is inside
+
+- **Search:** iterative deepening, aspiration windows, principal variation search, a hash table
+  with four slots per position, null-move pruning, late move reductions, reverse futility,
+  futility, late-move and SEE pruning, razoring, ProbCut, singular extensions, internal
+  iterative reduction, killer / counter-move / butterfly / continuation / capture histories,
+  quiescence search, Lazy SMP.
+- **Evaluation:** a multi-layer NNUE with ten king zones:
+  (768 x 10 -> 1536) x 2, pairwise multiplied, -> 16 -> 32 -> 1, in 8 output buckets by piece
+  count. The file format and the arithmetic are in `docs/network.md`.
+- **Opening book** (`book-polyglot.bin`, in the standard Polyglot format), built from Leela
+  Chess Zero's games. Used on Lichess through lichess-bot only, never in tests.
+
+## Training a network
+
+The network is trained with [bullet](https://github.com/jw1912/bullet) on positions from Leela
+Chess Zero's self-play games. See `docs/training.md`.
+
+```
+./setup.sh                       # fetches bullet, fastchess, Stockfish and the test openings
+tools/get-data.sh year1          # about 95 GB to download
+tools/train.sh --name mynet --hidden 1536 --layout 10 --superbatches 906 data/binpack/year1.binpack
+```
+
+## Testing a change
+
+Every change is played over thousands of games before it is kept. See `docs/testing.md`.
+
+```
+tools/sprt.sh target/release/kiwi path/to/older/kiwi          # new against old, stops when clear
+tools/sfmatch.sh "Kiwi|target/release/kiwi|"                  # against Stockfish at its 3190 setting
+```
+
+## Running it on Lichess
+
+Through [lichess-bot](https://github.com/lichess-bot-devs/lichess-bot);
+`lichess/config-template.yml` is a starting point. Keep the bot's API token out of the
+repository and pass it in the `LICHESS_BOT_TOKEN` environment variable.
+
+## Credits
+
+- [bullet](https://github.com/jw1912/bullet), the network trainer
+- [fastchess](https://github.com/Disservin/fastchess), the match runner
+- [Stockfish](https://github.com/official-stockfish/Stockfish), the test opponent, and its
+  project's `interleave_binpacks.py` (`tools/`, GPL-3.0) and packed data format
+- Leela Chess Zero, whose self-play games are the training data (packaged by linrock). That
+  data is made available by the Leela Chess Zero project under the Open Database License
+  (ODbL); the network `nets/kiwi.nnue` and the opening book here were produced from it.
+- The UHO opening set by Stefan Pohl
+- The Chess Programming Wiki
+
+## Licence
+
+Copyright 2026 FFlaska. Written with Claude Code.
+
+Kiwi is free software: you can redistribute it and/or modify it under the terms of the GNU
+General Public License as published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version. It is
+distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the
+implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. The full text is in
+the file `LICENSE`.

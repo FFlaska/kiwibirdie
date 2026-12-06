@@ -1,0 +1,137 @@
+# Template for lichess-bot's config.yml. Replace the three paths marked CHANGE.
+# The token is NOT written here: pass it in the LICHESS_BOT_TOKEN environment variable (docs/6-lichess.md).
+token: "from-environment"
+url: "https://lichess.org/"
+
+engine:
+  dir: "/CHANGE/path/to/the/folder/with/your/engine/"
+  name: "CHANGE-engine-binary-name"
+  working_dir: ""
+  protocol: "uci"
+  ponder: true                     # Think on the opponent's time.
+
+  polyglot:
+    enabled: false                 # Set to true and give a book file to play openings from a Polyglot book.
+    book:
+      standard:
+        - /CHANGE/path/to/book-polyglot.bin
+    min_weight: 1
+    selection: "weighted_random"   # Popular book moves more often; "best_move" always plays the most popular.
+    max_depth: 20
+    normalization: "none"
+
+  draw_or_resign:
+    resign_enabled: false
+    resign_score: -1000
+    resign_for_egtb_minus_two: false
+    resign_moves: 3
+    offer_draw_enabled: true       # Offer and accept draws when all three conditions below hold:
+    offer_draw_score: 25           #   score within a quarter of a pawn of zero ...
+    offer_draw_for_egtb_zero: false
+    offer_draw_moves: 6            #   ... for this many moves in a row ...
+    offer_draw_pieces: 14          #   ... with at most this many pieces left.
+
+  online_moves:
+    max_out_of_book_moves: 10
+    max_retries: 2
+    chessdb_book:
+      enabled: false
+    lichess_cloud_analysis:
+      enabled: false
+    lichess_opening_explorer:
+      enabled: false
+    online_egtb:
+      enabled: true                # With 7 pieces or fewer, look the perfect move up on Lichess.
+      min_time: 20                 # Only with at least this many seconds left (a lookup costs a moment).
+      max_time: 10800
+      max_pieces: 7
+      source: "lichess"
+      move_quality: "best"
+
+  lichess_bot_tbs:
+    syzygy:
+      enabled: false
+    gaviota:
+      enabled: false
+
+  uci_options:
+    Threads: 8
+    Hash: 4096
+
+  silence_stderr: false
+
+abort_time: 30
+fake_think_time: false
+rate_limiting_delay: 0
+move_overhead: 400                 # Milliseconds kept back each move for the network; raise it if you lose on time.
+max_takebacks_accepted: 0
+quit_after_all_games_finish: true  # Ctrl+C lets the current game finish before stopping.
+
+correspondence:
+  move_time: 60
+  checkin_period: 300
+  disconnect_time: 150
+  ponder: false
+
+challenge:
+  concurrency: 1
+  sort_by: "best"
+  preference: "none"
+  accept_bot: true
+  only_bot: false
+  max_increment: 20
+  min_increment: 0
+  max_base: 10800
+  min_base: 60
+  max_days: 14
+  min_days: 1
+  variants:
+    - standard
+  time_controls:
+    - bullet
+    - blitz
+    - rapid
+    - classical
+  modes:
+    - casual
+    - rated
+  bullet_requires_increment: false
+  max_simultaneous_games_per_user: 1
+
+greeting:
+  hello: "Hi! Good luck."
+  goodbye: "Good game!"
+  hello_spectators: "Hi!"
+  goodbye_spectators: "Thanks for watching!"
+
+pgn_directory: "game_records"
+pgn_file_grouping: "game"
+
+matchmaking:
+  allow_matchmaking: true
+  allow_during_games: false
+  challenge_variant: "standard"
+  challenge_timeout: 1
+  challenge_initial_time:
+    - 180
+  challenge_increment:
+    - 2
+  rating_preference: "none"        # "high" = prefer stronger bots, "low" = weaker.
+  challenge_mode: "rated"
+  challenge_filter: "coarse"
+  include_challenge_block_list: false
+  challenge_decliner_file_name: "decliners.json"
+
+  overrides:
+    bullet_2_1:
+      challenge_initial_time: [120]
+      challenge_increment: [1]
+    blitz_5_3:
+      challenge_initial_time: [300]
+      challenge_increment: [3]
+    rapid_10_5:
+      challenge_initial_time: [600]
+      challenge_increment: [5]
+    rapid_15_10:
+      challenge_initial_time: [900]
+      challenge_increment: [10]

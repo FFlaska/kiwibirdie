@@ -13,7 +13,7 @@
 //!
 //! A superbatch is 6104 batches of 16384 positions = 100 million positions.
 //! Checkpoints go to nets/checkpoints/NAME-N/. The file an engine loads is that checkpoint's
-//! quantised.bin; its exact layout and the arithmetic to evaluate it are in docs/3-network.md.
+//! quantised.bin; its exact layout and the arithmetic to evaluate it are in docs/network.md.
 //!
 //!   --resume DIR --start N     continue an interrupted run from checkpoint DIR
 //!   --resume DIR --check FILE  print the network's raw output for each FEN in FILE and exit

@@ -1,0 +1,68 @@
+# Builds Kiwi for Linux and Windows and publishes the programs as a release.
+# Runs when a version tag such as v1.0 is pushed.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            system: linux
+            built: kiwi
+            ext: ''
+            flags: '-C target-cpu=x86-64-v3'
+          - os: windows-latest
+            system: windows
+            built: kiwi.exe
+            ext: '.exe'
+            flags: '-C target-cpu=x86-64-v3 -C target-feature=+crt-static'
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        shell: bash
+        env:
+          # x86-64-v3 = AVX2; this replaces the "native" setting in .cargo/config.toml
+          RUSTFLAGS: ${{ matrix.flags }}
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          cargo build --release
+      - name: Test
+        shell: bash
+        run: |
+          ./target/release/${{ matrix.built }} bench | tail -1
+          ./target/release/${{ matrix.built }} checkacc | tail -1
+      - name: Package
+        shell: bash
+        run: |
+          mkdir dist
+          cp target/release/${{ matrix.built }} "dist/kiwi-${GITHUB_REF_NAME#v}-${{ matrix.system }}-x86-64-avx2${{ matrix.ext }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kiwi-${{ matrix.system }}
+          path: dist/*
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
+            --title "Kiwi ${GITHUB_REF_NAME#v}" \
+            --notes "Kiwi ${GITHUB_REF_NAME#v} for Linux and Windows. Each download is one program with the network built in; it needs a 64-bit x86 processor with AVX2. Start it with the argument \`uci\` from a chess GUI. Source and licence (GPL-3.0-or-later) are in this repository."

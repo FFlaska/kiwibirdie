@@ -6,6 +6,23 @@ for evaluation.
 It plays on Lichess as **[kiwibirdie](https://lichess.org/@/kiwibirdie)**, at about 2900-3000
 (bot ratings).
 
+## Download
+
+Ready-made programs for Linux and Windows are on the
+[releases page](https://github.com/FFlaska/kiwi/releases). They need a 64-bit x86 processor
+with AVX2 (most processors made since 2013). Each is a single file with the network built in;
+point your chess GUI at it and give it the argument `uci`.
+
+## Strength
+
+| Opponent | Conditions | Score |
+|---|---|---|
+| Stockfish 19 limited to its 3190 setting (`UCI_Elo=3190`) | 0.2 s a move, one thread each, 2000 games | 58.9 % |
+| Stockfish 19 at full strength | 10 s + 0.1 s, eight threads each, 100 games (an earlier Kiwi) | 23 % |
+
+Measured on a laptop (Intel i9-14900HX) with [fastchess](https://github.com/Disservin/fastchess)
+and the UHO opening set. On Lichess the bot is rated about 2900-3000.
+
 ## Building
 
 Needs a Rust toolchain (https://rustup.rs) and an x86-64 processor with AVX2.

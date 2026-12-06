@@ -52,6 +52,12 @@ fn main() {
 
     match args.first().map(|s| s.as_str()) {
         Some("uci") => uci::run(arg(&args, "--threads", 1usize), has("--threads")),
+        #[cfg(not(unix))]
+        Some("lichess") => {
+            eprintln!("\"kiwi lichess\" is a launcher for Linux; on this system run lichess-bot with this program as its UCI engine (see lichess/config-template.yml).");
+            std::process::exit(1);
+        }
+        #[cfg(unix)]
         Some("lichess") => {
             // Lichess play is handled by lichess-bot (settings: lichess-bot/config.yml), with this
             // program as its engine.

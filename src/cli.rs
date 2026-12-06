@@ -31,6 +31,8 @@ fn score_text(score: i32, white_pov_sign: i32) -> String {
 
 pub fn run(think_secs: f64, engine_plays: bool, hash_mb: usize, threads: usize) {
     println!("=== Kiwi chess engine ===");
+    println!("To play on a board, add this file to a chess program (Cute Chess, Arena, ...) as a UCI engine.");
+    println!("Or stay here: tell me your colour and type the moves as they are played.\n");
     println!(
         "Evaluation: {}",
         if crate::nnue::enabled() { "NNUE" } else { "handcrafted (no network loaded!)" }

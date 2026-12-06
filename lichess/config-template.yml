@@ -1,5 +1,5 @@
 # Template for lichess-bot's config.yml. Replace the three paths marked CHANGE.
-# The token is NOT written here: pass it in the LICHESS_BOT_TOKEN environment variable (docs/6-lichess.md).
+# The token is NOT written here: lichess-bot reads it from the LICHESS_BOT_TOKEN environment variable.
 token: "from-environment"
 url: "https://lichess.org/"
 

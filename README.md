@@ -11,7 +11,7 @@ It plays on Lichess as **[kiwibirdie](https://lichess.org/@/kiwibirdie)**, at ab
 Ready-made programs for Linux and Windows are on the
 [releases page](https://github.com/FFlaska/kiwi/releases). They need a 64-bit x86 processor
 with AVX2 (most processors made since 2013). Each is a single file with the network built in;
-point your chess GUI at it and give it the argument `uci`.
+point your chess GUI at it as a UCI engine. No arguments are needed.
 
 ## Strength
 
@@ -37,8 +37,10 @@ The network (`nets/kiwi.nnue`) is built into the program, so the one file
 
 ## Using it
 
-Kiwi speaks the UCI protocol when started as `kiwi uci`; add `--threads N` to fix the number of
-search threads. `tools/kiwi-uci` is a ready-made wrapper for chess GUIs and for lichess-bot.
+Kiwi speaks the UCI protocol whenever a chess program starts it (and always when started as
+`kiwi uci`); add `--threads N` to fix the number of search threads. Started by hand in a
+terminal with no command, it is an interactive helper instead: you type the moves of a game
+and it tells you the best reply. `tools/kiwi-uci` is a ready-made wrapper for lichess-bot.
 
 | Option | Default | Meaning |
 |---|---|---|

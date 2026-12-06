@@ -2,7 +2,7 @@
 //!
 //!   kiwi                     interactive advisor (asks your colour, then for each move)
 //!   kiwi --play              same prompts, but the engine plays the other side itself
-//!   kiwi uci                 UCI protocol for chess GUIs
+//!   kiwi uci                 UCI protocol for chess GUIs (also the default when a GUI starts it)
 //!   kiwi lichess             start lichess-bot with this program as its engine
 //!   kiwi perft / bench / eval / checkacc   development tools
 
@@ -253,11 +253,21 @@ fn main() {
             println!("  --time S        thinking time per move in seconds (default 2)");
             println!("  --play          the engine plays the opposite side against you");
             println!("  --threads N     search threads, 1 to 8 (default 8)");
-            println!("  uci             speak the UCI protocol (for chess GUIs)");
+            println!("  uci             speak the UCI protocol (for chess GUIs); this is also what happens");
+            println!("                  when a chess program starts Kiwi with no command at all");
             println!("  lichess         play on your Lichess BOT account through lichess-bot (settings in");
             println!("                  lichess-bot/config.yml)");
             println!("  bench, perft, eval, evalbench, checkacc, openings, params   development tools");
         }
-        _ => cli::run(arg(&args, "--time", 2.0f64), has("--play"), arg(&args, "--hash", 128usize), arg(&args, "--threads", 8usize)),
+        _ => {
+            // No command given. Started by a chess program (input is a pipe, not a keyboard):
+            // speak UCI, as GUIs expect. Started by a person in a terminal: the interactive helper.
+            use std::io::IsTerminal;
+            if std::io::stdin().is_terminal() {
+                cli::run(arg(&args, "--time", 2.0f64), has("--play"), arg(&args, "--hash", 128usize), arg(&args, "--threads", 8usize))
+            } else {
+                uci::run(arg(&args, "--threads", 1usize), has("--threads"))
+            }
+        }
     }
 }

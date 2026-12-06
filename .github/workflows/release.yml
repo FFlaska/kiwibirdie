@@ -65,4 +65,4 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
             --title "Kiwi ${GITHUB_REF_NAME#v}" \
-            --notes "Kiwi ${GITHUB_REF_NAME#v} for Linux and Windows. Each download is one program with the network built in; it needs a 64-bit x86 processor with AVX2. Start it with the argument \`uci\` from a chess GUI. Source and licence (GPL-3.0-or-later) are in this repository."
+            --notes "Kiwi ${GITHUB_REF_NAME#v} for Linux and Windows. Each download is one program with the network built in; it needs a 64-bit x86 processor with AVX2. Add it to a chess GUI as a UCI engine; no arguments are needed. Source and licence (GPL-3.0-or-later) are in this repository."

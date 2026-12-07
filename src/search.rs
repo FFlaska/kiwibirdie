@@ -19,7 +19,7 @@ pub const MAX_THREADS: usize = 8;
 pub const INF: i32 = 32001;
 pub const MATE: i32 = 32000;
 
-/// Internal score at which the side ahead won half of Kiwi's self-play games (measured on
+/// Internal score at which the side ahead won half of Kiwibirdie's self-play games (measured on
 /// 4.6M positions of generation 9 data). Displayed scores are rescaled so that this equals
 /// +1.00, the same convention Stockfish uses, which makes the numbers comparable to other
 /// engines. The search itself keeps using the raw scale.
@@ -675,7 +675,7 @@ impl Searcher {
     }
 
     /// Score of a drawn position for the side to move at `ply`. With `contempt` above zero,
-    /// the side Kiwi is playing (the side to move at the root) counts a draw as slightly worse
+    /// the side Kiwibirdie is playing (the side to move at the root) counts a draw as slightly worse
     /// than level, so in equal positions it keeps playing instead of repeating moves.
     #[inline(always)]
     fn draw_score(&self, ply: usize) -> i32 {

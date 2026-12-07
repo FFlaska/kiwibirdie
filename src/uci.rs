@@ -25,7 +25,7 @@ pub fn clock_limits(t: u64, inc: u64, movestogo: Option<u64>) -> Limits {
 
 pub fn run(threads: usize, locked: bool) {
     let stop = Arc::new(AtomicBool::new(false));
-    // Set when the GUI says the opponent played the move Kiwi was pondering on.
+    // Set when the GUI says the opponent played the move Kiwibirdie was pondering on.
     let ponderhit = Arc::new(AtomicBool::new(false));
     let (tx, rx) = mpsc::channel::<String>();
     {
@@ -65,7 +65,7 @@ pub fn run(threads: usize, locked: bool) {
         let tok: Vec<&str> = line.split_whitespace().collect();
         match tok.first().copied() {
             Some("uci") => {
-                println!("id name Kiwi 1.0");
+                println!("id name Kiwibirdie 1.0.2");
                 println!("id author FFlaska, with Claude Code");
                 println!("option name Hash type spin default 64 min 1 max 65536");
                 println!("option name Threads type spin default {} min 1 max {}", threads.clamp(1, crate::search::MAX_THREADS), crate::search::MAX_THREADS);
@@ -204,7 +204,7 @@ pub fn run(threads: usize, locked: bool) {
                 } else {
                     res = searcher.go(&pos, &history, limits);
                 }
-                // The second move of the line is what Kiwi expects in reply; the GUI may ponder on it.
+                // The second move of the line is what Kiwibirdie expects in reply; the GUI may ponder on it.
                 let reply = res.pv.get(1).filter(|_| res.pv.first() == Some(&res.best)).filter(|r| {
                     let mut after = pos;
                     after.make(res.best);

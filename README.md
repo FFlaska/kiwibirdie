@@ -1,7 +1,8 @@
-# Kiwi
+# Kiwibirdie
 
 A UCI chess engine written in Rust: an alpha-beta search with a small neural network (NNUE)
-for evaluation.
+for evaluation. Until December 2026 it was called Kiwi; it was renamed to avoid confusion
+with Alessandro Scotti's engine [Kiwi](https://www.chessprogramming.org/Kiwi) of 2004.
 
 It plays on Lichess as **[kiwibirdie](https://lichess.org/@/kiwibirdie)**, at about 2900-3000
 (bot ratings).
@@ -9,7 +10,7 @@ It plays on Lichess as **[kiwibirdie](https://lichess.org/@/kiwibirdie)**, at ab
 ## Download
 
 Ready-made programs for Linux and Windows are on the
-[releases page](https://github.com/FFlaska/kiwi/releases). They need a 64-bit x86 processor
+[releases page](https://github.com/FFlaska/kiwibirdie/releases). They need a 64-bit x86 processor
 with AVX2 (most processors made since 2013). Each is a single file with the network built in;
 point your chess GUI at it as a UCI engine. No arguments are needed.
 
@@ -18,7 +19,7 @@ point your chess GUI at it as a UCI engine. No arguments are needed.
 | Opponent | Conditions | Score |
 |---|---|---|
 | Stockfish 19 limited to its 3190 setting (`UCI_Elo=3190`) | 0.2 s a move, one thread each, 2000 games | 58.9 % |
-| Stockfish 19 at full strength | 10 s + 0.1 s, eight threads each, 100 games (an earlier Kiwi) | 23 % |
+| Stockfish 19 at full strength | 10 s + 0.1 s, eight threads each, 100 games (an earlier version) | 23 % |
 
 Measured on a laptop (Intel i9-14900HX) with [fastchess](https://github.com/Disservin/fastchess)
 and the UHO opening set. On Lichess the bot is rated about 2900-3000.
@@ -29,32 +30,32 @@ Needs a Rust toolchain (https://rustup.rs) and an x86-64 processor with AVX2.
 
 ```
 cargo build --release
-target/release/kiwi bench        # searches six positions and prints the node count
+target/release/kiwibirdie bench        # searches six positions and prints the node count
 ```
 
 The network (`nets/kiwi.nnue`) is built into the program, so the one file
-`target/release/kiwi` is the whole engine.
+`target/release/kiwibirdie` is the whole engine.
 
 ## Using it
 
-Kiwi speaks the UCI protocol whenever a chess program starts it (and always when started as
-`kiwi uci`); add `--threads N` to fix the number of search threads. Started by hand in a
+Kiwibirdie speaks the UCI protocol whenever a chess program starts it (and always when started as
+`kiwibirdie uci`); add `--threads N` to fix the number of search threads. Started by hand in a
 terminal with no command, it is an interactive helper instead: you type the moves of a game
-and it tells you the best reply. `tools/kiwi-uci` is a ready-made wrapper for lichess-bot.
+and it tells you the best reply. `tools/kiwibirdie-uci` is a ready-made wrapper for lichess-bot.
 
 | Option | Default | Meaning |
 |---|---|---|
 | `Hash` | 64 | Memory for the search, in MB |
 | `Threads` | 1 | Search threads (up to 8) |
 | `EvalFile` | built in | Load a different network file |
-| `Ponder` | false | The GUI may let Kiwi think on the opponent's time |
-| `contempt` | 10 | How much worse than level a draw counts for Kiwi's own side, in centipawns |
+| `Ponder` | false | The GUI may let Kiwibirdie think on the opponent's time |
+| `contempt` | 10 | How much worse than level a draw counts for Kiwibirdie's own side, in centipawns |
 
 The other options that `uci` lists are the search's internal constants and feature switches,
 exposed so that match runners and tuners can set them. Leave them alone for normal play.
 
-Other commands: `kiwi bench`, `kiwi perft`, `kiwi eval --fen "..."`, `kiwi checkacc` (self-test of
-the network's incremental update), `kiwi help`.
+Other commands: `kiwibirdie bench`, `kiwibirdie perft`, `kiwibirdie eval --fen "..."`, `kiwibirdie checkacc` (self-test of
+the network's incremental update), `kiwibirdie help`.
 
 ## What is inside
 
@@ -85,8 +86,8 @@ tools/train.sh --name mynet --hidden 1536 --layout 10 --superbatches 906 data/bi
 Every change is played over thousands of games before it is kept. See `docs/testing.md`.
 
 ```
-tools/sprt.sh target/release/kiwi path/to/older/kiwi          # new against old, stops when clear
-tools/sfmatch.sh "Kiwi|target/release/kiwi|"                  # against Stockfish at its 3190 setting
+tools/sprt.sh target/release/kiwibirdie path/to/older/kiwibirdie          # new against old, stops when clear
+tools/sfmatch.sh "Kiwibirdie|target/release/kiwibirdie|"                  # against Stockfish at its 3190 setting
 ```
 
 ## Running it on Lichess
@@ -111,7 +112,7 @@ repository and pass it in the `LICHESS_BOT_TOKEN` environment variable.
 
 Copyright 2026 FFlaska. Written with Claude Code.
 
-Kiwi is free software: you can redistribute it and/or modify it under the terms of the GNU
+Kiwibirdie is free software: you can redistribute it and/or modify it under the terms of the GNU
 General Public License as published by the Free Software Foundation, either version 3 of the
 License, or (at your option) any later version. It is
 distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the

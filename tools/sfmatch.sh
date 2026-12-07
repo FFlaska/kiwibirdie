@@ -15,7 +15,7 @@
 # Openings: the standard UHO set, each played twice with colours swapped.
 # Full output: data/matches/LABEL.log, games: data/matches/LABEL.pgn.
 cd "$(dirname "$0")/.." || exit 1
-ENGINE_ARGS=${ENGINE_ARGS-uci}   # Kiwi is started as "kiwi uci"; set ENGINE_ARGS= (empty) for engines that need no argument
+ENGINE_ARGS=${ENGINE_ARGS-uci}   # Kiwibirdie is started as "kiwibirdie uci"; set ENGINE_ARGS= (empty) for engines that need no argument
 ST=0.2; GAMES=400; CONC=16; NAME=sfmatch; ELO=3190
 while [ $# -gt 0 ]; do
   case $1 in

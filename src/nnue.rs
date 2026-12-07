@@ -39,7 +39,7 @@ const _: () = assert!(HIDDEN % 64 == 0);
 const QA: i32 = 255;
 const QB: i32 = 64;
 /// Centipawns per unit of network output. The networks are trained on Leela's scores with a
-/// 300 scale; measured against Kiwi's older networks (whose scale the search margins were
+/// 300 scale; measured against Kiwibirdie's older networks (whose scale the search margins were
 /// tuned on) they come out 1 / 0.543 too large, so the output is multiplied by 400 * 0.543.
 const SCALE: f32 = 217.0;
 /// The pairwise product a*b (each 0..=255) is stored as (a*b) >> 9, so 1.0 is this value.

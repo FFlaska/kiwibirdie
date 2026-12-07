@@ -1,10 +1,10 @@
-//! Kiwi - a chess engine with an NNUE evaluation and a Stockfish-style search.
+//! Kiwibirdie - a chess engine with an NNUE evaluation and a Stockfish-style search.
 //!
-//!   kiwi                     interactive advisor (asks your colour, then for each move)
-//!   kiwi --play              same prompts, but the engine plays the other side itself
-//!   kiwi uci                 UCI protocol for chess GUIs (also the default when a GUI starts it)
-//!   kiwi lichess             start lichess-bot with this program as its engine
-//!   kiwi perft / bench / eval / checkacc   development tools
+//!   kiwibirdie                     interactive advisor (asks your colour, then for each move)
+//!   kiwibirdie --play              same prompts, but the engine plays the other side itself
+//!   kiwibirdie uci                 UCI protocol for chess GUIs (also the default when a GUI starts it)
+//!   kiwibirdie lichess             start lichess-bot with this program as its engine
+//!   kiwibirdie perft / bench / eval / checkacc   development tools
 
 mod board;
 mod cli;
@@ -54,7 +54,7 @@ fn main() {
         Some("uci") => uci::run(arg(&args, "--threads", 1usize), has("--threads")),
         #[cfg(not(unix))]
         Some("lichess") => {
-            eprintln!("\"kiwi lichess\" is a launcher for Linux; on this system run lichess-bot with this program as its UCI engine (see lichess/config-template.yml).");
+            eprintln!("\"kiwibirdie lichess\" is a launcher for Linux; on this system run lichess-bot with this program as its UCI engine (see lichess/config-template.yml).");
             std::process::exit(1);
         }
         #[cfg(unix)]
@@ -70,7 +70,7 @@ fn main() {
                     std::process::exit(1);
                 }
                 _ => {
-                    eprintln!("tools/kiwi-lichess-bot.sh not found next to this program; run lichess-bot with tools/kiwi-uci as its engine (see lichess/config-template.yml).");
+                    eprintln!("tools/kiwi-lichess-bot.sh not found next to this program; run lichess-bot with tools/kiwibirdie-uci as its engine (see lichess/config-template.yml).");
                     std::process::exit(1);
                 }
             }
@@ -90,7 +90,7 @@ fn main() {
             println!("perft({}) = {}  ({:.0} Mnps)", depth, n, n as f64 / t.elapsed().as_secs_f64() / 1e6);
         }
         Some("eval") => {
-            // kiwi eval [--net FILE] [--fen FEN | --fens FILE]: static evaluation in centipawns.
+            // kiwibirdie eval [--net FILE] [--fen FEN | --fens FILE]: static evaluation in centipawns.
             // With --fens, prints the network's raw output for every FEN in the file (to compare
             // with the trainer's own numbers).
             let fens: String = arg(&args, "--fens", String::new());
@@ -248,13 +248,13 @@ fn main() {
             println!("{} nodes, {:.2} s, {:.0} knps ({})", nodes, secs, nodes as f64 / secs / 1e3, if nnue::enabled() { "NNUE" } else { "HCE" });
         }
         Some("--help") | Some("-h") | Some("help") => {
-            println!("kiwi [--time SECONDS] [--play] [--threads N] [--hash MB] [--net FILE]");
+            println!("kiwibirdie [--time SECONDS] [--play] [--threads N] [--hash MB] [--net FILE]");
             println!("  (no arguments)  ask your colour, then tell you the best move on each of your turns");
             println!("  --time S        thinking time per move in seconds (default 2)");
             println!("  --play          the engine plays the opposite side against you");
             println!("  --threads N     search threads, 1 to 8 (default 8)");
             println!("  uci             speak the UCI protocol (for chess GUIs); this is also what happens");
-            println!("                  when a chess program starts Kiwi with no command at all");
+            println!("                  when a chess program starts Kiwibirdie with no command at all");
             println!("  lichess         play on your Lichess BOT account through lichess-bot (settings in");
             println!("                  lichess-bot/config.yml)");
             println!("  bench, perft, eval, evalbench, checkacc, openings, params   development tools");

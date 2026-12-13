@@ -119,6 +119,9 @@ impl Accumulator {
 
 static EMBEDDED: &[u8] = include_bytes!("../nets/kiwi.nnue");
 static mut NET: *const Network = std::ptr::null();
+static mut EMBEDDED_NET: *const Network = std::ptr::null();
+/// The last network loaded from a file and its path: loading the same file again reuses it.
+static mut FILE_NET: (*const Network, String) = (std::ptr::null(), String::new());
 
 fn parse(bytes: &[u8]) -> Result<Box<Network>, String> {
     // bullet pads the file to a multiple of 64 bytes.
@@ -127,7 +130,11 @@ fn parse(bytes: &[u8]) -> Result<Box<Network>, String> {
     }
     let mut net: Box<Network> = unsafe {
         let layout = std::alloc::Layout::new::<Network>();
-        Box::from_raw(std::alloc::alloc_zeroed(layout) as *mut Network)
+        let ptr = std::alloc::alloc_zeroed(layout);
+        if ptr.is_null() {
+            std::alloc::handle_alloc_error(layout);
+        }
+        Box::from_raw(ptr as *mut Network)
     };
     let mut pos = 0;
     let next16 = |pos: &mut usize| {
@@ -186,21 +193,35 @@ fn parse(bytes: &[u8]) -> Result<Box<Network>, String> {
 }
 
 /// Loads the network embedded in the binary, if there is one. Returns true when NNUE is active.
+/// The built-in network is unpacked once and kept, so switching back to it costs no memory.
 pub fn init_embedded() -> bool {
-    {
-        if let Ok(net) = parse(EMBEDDED) {
-            unsafe { NET = Box::leak(net) };
-            return true;
+    unsafe {
+        if EMBEDDED_NET.is_null() {
+            match parse(EMBEDDED) {
+                Ok(net) => EMBEDDED_NET = Box::leak(net),
+                Err(_) => return false,
+            }
         }
+        NET = EMBEDDED_NET;
     }
-    false
+    true
 }
 
 /// Loads a network from disk (must be called before any search threads start).
 pub fn load_file(path: &str) -> Result<(), String> {
+    unsafe {
+        let cached = &*std::ptr::addr_of!(FILE_NET);
+        if !cached.0.is_null() && cached.1 == path {
+            NET = cached.0;
+            return Ok(());
+        }
+    }
     let bytes = std::fs::read(path).map_err(|e| format!("cannot read {}: {}", path, e))?;
     let net = parse(&bytes)?;
-    unsafe { NET = Box::leak(net) };
+    unsafe {
+        NET = Box::leak(net);
+        FILE_NET = (NET, path.to_string());
+    }
     Ok(())
 }
 
@@ -256,7 +277,7 @@ fn refresh_side(acc: &mut Accumulator, pos: &Position, p: usize) {
         occ &= occ - 1;
         let w = &n.ft_w[feat(v, p, pos.board[sq], sq)];
         for i in 0..HIDDEN {
-            dst[i] += w[i];
+            dst[i] = dst[i].wrapping_add(w[i]);
         }
     }
 }
@@ -313,7 +334,7 @@ fn refresh_side_cached(acc: &mut Accumulator, pos: &Position, p: usize, cache: &
                 gone &= gone - 1;
                 let w = &n.ft_w[feat(v, p, piece, sq)];
                 for i in 0..HIDDEN {
-                    e.acc[i] -= w[i];
+                    e.acc[i] = e.acc[i].wrapping_sub(w[i]);
                 }
             }
             let mut come = new & !old;
@@ -322,7 +343,7 @@ fn refresh_side_cached(acc: &mut Accumulator, pos: &Position, p: usize, cache: &
                 come &= come - 1;
                 let w = &n.ft_w[feat(v, p, piece, sq)];
                 for i in 0..HIDDEN {
-                    e.acc[i] += w[i];
+                    e.acc[i] = e.acc[i].wrapping_add(w[i]);
                 }
             }
         }
@@ -374,18 +395,18 @@ pub fn update(
             let s2 = &n.ft_w[feat(v, p, rook, rf)];
             let a2 = &n.ft_w[feat(v, p, rook, rt)];
             for i in 0..HIDDEN {
-                dst[i] = src[i] + a1[i] - s1[i] + a2[i] - s2[i];
+                dst[i] = src[i].wrapping_add(a1[i]).wrapping_sub(s1[i]).wrapping_add(a2[i]).wrapping_sub(s2[i]);
             }
         } else if m.is_capture() {
             let (cap_pc, cap_sq) =
                 if m.is_ep() { (((us ^ 1) * 6) as u8, to ^ 8) } else { (pos.board[to], to) };
             let s2 = &n.ft_w[feat(v, p, cap_pc, cap_sq)];
             for i in 0..HIDDEN {
-                dst[i] = src[i] + a1[i] - s1[i] - s2[i];
+                dst[i] = src[i].wrapping_add(a1[i]).wrapping_sub(s1[i]).wrapping_sub(s2[i]);
             }
         } else {
             for i in 0..HIDDEN {
-                dst[i] = src[i] + a1[i] - s1[i];
+                dst[i] = src[i].wrapping_add(a1[i]).wrapping_sub(s1[i]);
             }
         }
     }

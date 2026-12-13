@@ -36,7 +36,7 @@ ext/fastchess/fastchess \
   -engine cmd=$NEW ${ENGINE_ARGS:+args=$ENGINE_ARGS} name=new ${NEWNET:+option.EvalFile=$NEWNET} $NEWOPTS \
   -engine cmd=$BASE ${ENGINE_ARGS:+args=$ENGINE_ARGS} name=base ${BASENET:+option.EvalFile=$BASENET} $BASEOPTS \
   -each tc=$TC option.Threads=1 option.Hash=$HASH $EACHOPTS \
-  ${ADJ:+-resign movecount=3 score=600 -draw movenumber=34 movecount=8 score=20} \
+  $( [ "$ADJ" = 1 ] && echo -resign movecount=3 score=600 -draw movenumber=34 movecount=8 score=20) \
   -openings file=ext/books/UHO_Lichess_4852_v1.epd format=epd order=random \
   -rounds $((MAX / 2)) -repeat -concurrency $CONC -recover \
   -sprt elo0=0 elo1=$ELO1 alpha=0.05 beta=0.05 \

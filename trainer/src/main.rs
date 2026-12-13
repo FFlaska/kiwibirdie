@@ -101,8 +101,8 @@ fn main() {
     let resume: String = arg(&args, "--resume", String::new());
     let start_superbatch: usize = arg(&args, "--start", 1);
     let check: String = arg(&args, "--check", String::new());
-    assert!(hl_size % 32 == 0, "--hidden must be a multiple of 32");
-    let layout: usize = arg(&args, "--layout", 4);
+    assert!(hl_size % 64 == 0, "--hidden must be a multiple of 64 (the engine needs that)");
+    let layout: usize = arg(&args, "--layout", 10);
     let bucket_layout = match layout {
         4 => LAYOUT_4,
         10 => LAYOUT_10,

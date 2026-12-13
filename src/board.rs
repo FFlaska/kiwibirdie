@@ -342,10 +342,18 @@ impl Position {
         for ch in parts[0].chars() {
             match ch {
                 '/' => {
+                    if file != 8 {
+                        return Err("FEN rank does not have 8 squares".into());
+                    }
                     rank -= 1;
                     file = 0;
                 }
-                '1'..='8' => file += ch as i32 - '0' as i32,
+                '1'..='8' => {
+                    file += ch as i32 - '0' as i32;
+                    if file > 8 {
+                        return Err("FEN rank has more than 8 squares".into());
+                    }
+                }
                 _ => {
                     let pt = match ch.to_ascii_lowercase() {
                         'p' => PAWN,
@@ -364,6 +372,12 @@ impl Position {
                     file += 1;
                 }
             }
+        }
+        if rank != 0 || file != 8 {
+            return Err("FEN board needs 8 ranks of 8 squares".into());
+        }
+        if p.pieces[PAWN] & 0xFF00_0000_0000_00FF != 0 {
+            return Err("pawn on the first or last rank".into());
         }
         if (p.pieces[KING] & p.colors[WHITE]).count_ones() != 1
             || (p.pieces[KING] & p.colors[BLACK]).count_ones() != 1
@@ -397,7 +411,7 @@ impl Position {
             }
         }
         if let Some(h) = parts.get(4) {
-            p.halfmove = h.parse::<u32>().unwrap_or(0).min(200) as u8;
+            p.halfmove = h.parse::<u32>().map_err(|_| format!("bad half-move counter '{}'", h))?.min(200) as u8;
         }
         unsafe {
             if p.stm == 1 {

@@ -8,6 +8,7 @@
 
 mod board;
 mod cli;
+mod datagen;
 mod nnue;
 mod san;
 mod search;
@@ -35,11 +36,44 @@ impl Rng {
 }
 
 fn main() {
+    // The search recurses up to 128 plies with move lists on the stack. Linux gives the main
+    // thread 8 MB, Windows only 1 MB, so everything runs on a thread with a 64 MB stack.
+    let worker = std::thread::Builder::new().stack_size(64 << 20).spawn(real_main).expect("cannot start the main thread");
+    if worker.join().is_err() {
+        std::process::exit(101);
+    }
+}
+
+/// Command names, so that options may come before the command (kiwi --net FILE bench).
+const COMMANDS: [&str; 16] = [
+    "uci", "lichess", "gen", "genverify", "gencheck", "scalecheck", "params", "perft", "eval", "evalbench",
+    "checkacc", "openings", "bench", "--help", "-h", "help",
+];
+/// Options that take no value.
+const FLAGS: [&str; 2] = ["--play", "--verbose"];
+
+fn real_main() {
     board::init();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let has = |k: &str| args.iter().any(|a| a == k);
 
-    nnue::init_embedded();
+    // The command is the first command word that is not the value of an option.
+    let cmd_at = (0..args.len()).find(|&i| {
+        COMMANDS.contains(&args[i].as_str()) && (i == 0 || !args[i - 1].starts_with("--") || FLAGS.contains(&args[i - 1].as_str()))
+    });
+    let cmd = cmd_at.map(|i| args[i].as_str());
+    let operand = |what: &str| -> String {
+        match cmd_at.and_then(|i| args.get(i + 1)) {
+            Some(a) if !a.starts_with("--") => a.clone(),
+            _ => {
+                eprintln!("usage: kiwi {}", what);
+                std::process::exit(1);
+            }
+        }
+    };
+
+    // Only the network asked for is loaded (loading the built-in one first and then replacing
+    // it would leave 24 MB unused).
     let net: String = arg(&args, "--net", String::new());
     if net == "hce" {
         nnue::disable();
@@ -48,9 +82,17 @@ fn main() {
             eprintln!("error: {}", e);
             std::process::exit(1);
         }
+    } else {
+        nnue::init_embedded();
     }
+    let need_net = |what: &str| {
+        if !nnue::enabled() {
+            eprintln!("{} needs a network (it does not work with --net hce)", what);
+            std::process::exit(1);
+        }
+    };
 
-    match args.first().map(|s| s.as_str()) {
+    match cmd {
         Some("uci") => uci::run(arg(&args, "--threads", 1usize), has("--threads")),
         #[cfg(not(unix))]
         Some("lichess") => {
@@ -62,10 +104,19 @@ fn main() {
             // Lichess play is handled by lichess-bot (settings: lichess-bot/config.yml), with this
             // program as its engine.
             use std::os::unix::process::CommandExt;
-            let script = std::env::current_exe().ok().and_then(|e| e.parent()?.parent()?.parent().map(|d| d.join("tools/kiwi-lichess-bot.sh")));
+            // Looked for in tools/ next to this program, one and two folders up (target/release),
+            // and in the current folder.
+            let exe_dir = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.to_path_buf()));
+            let mut places: Vec<std::path::PathBuf> = Vec::new();
+            if let Some(d) = &exe_dir {
+                places.extend(d.ancestors().take(4).map(|a| a.join("tools/kiwi-lichess-bot.sh")));
+            }
+            places.push(std::path::PathBuf::from("tools/kiwi-lichess-bot.sh"));
+            let script = places.into_iter().find(|p| p.exists());
             match script {
-                Some(s) if s.exists() => {
-                    let err = std::process::Command::new(&s).args(&args[1..]).exec();
+                Some(s) => {
+                    let rest = &args[cmd_at.map_or(0, |i| i + 1)..];
+                    let err = std::process::Command::new(&s).args(rest).exec();
                     eprintln!("could not start {}: {}", s.display(), err);
                     std::process::exit(1);
                 }
@@ -75,6 +126,14 @@ fn main() {
                 }
             }
         }
+        Some("gen") => {
+            let out: String = arg(&args, "--out", "data/selfplay".to_string());
+            datagen::run(&out, arg(&args, "--hours", 36.0), arg(&args, "--threads", 30usize), arg(&args, "--nodes", 5000u64),
+                arg(&args, "--seed", 1u64), arg(&args, "--scale", 1.0f64), arg(&args, "--games", u64::MAX));
+        }
+        Some("genverify") => datagen::verify(arg(&args, "--games", 20usize), arg(&args, "--nodes", 5000u64)),
+        Some("gencheck") => datagen::check(&operand("gencheck FILE.binpack")),
+        Some("scalecheck") => datagen::scalecheck(&operand("scalecheck FILE.binpack"), arg(&args, "--n", 2000usize), arg(&args, "--nodes", 5000u64)),
         Some("params") => {
             // Lists the tunable search constants: name default min max.
             for (name, default, min, max) in search::Params::LIST {
@@ -95,6 +154,7 @@ fn main() {
             // with the trainer's own numbers).
             let fens: String = arg(&args, "--fens", String::new());
             if !fens.is_empty() {
+                need_net("eval --fens");
                 for fen in std::fs::read_to_string(&fens).expect("cannot read the FEN file").lines() {
                     let fen = fen.trim();
                     if fen.is_empty() {
@@ -109,11 +169,18 @@ fn main() {
             }
             let fen: String = arg(&args, "--fen", board::START_FEN.to_string());
             let pos = Position::from_fen(&fen).expect("bad FEN");
+            if !nnue::enabled() {
+                // handcrafted evaluation, from the side to move's point of view like the network's
+                let v = nnue::hce(&pos);
+                println!("{}", v);
+                return;
+            }
             let mut acc = nnue::Accumulator::zero();
             nnue::refresh(&mut acc, &pos);
             println!("{}", nnue::evaluate(&acc, &pos));
         }
         Some("evalbench") => {
+            need_net("evalbench");
             // Times the network's output stage alone (no search): nanoseconds per evaluation.
             let fens = [
                 board::START_FEN,
@@ -142,6 +209,7 @@ fn main() {
             println!("{:.0} ns per evaluation (checksum {})", t.elapsed().as_nanos() as f64 / n as f64, sum);
         }
         Some("checkacc") => {
+            need_net("checkacc");
             // Self-test: incremental accumulator updates must equal a full recompute.
             let mut rng = Rng(12345);
             let mut checked = 0u64;

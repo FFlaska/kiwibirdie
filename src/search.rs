@@ -174,7 +174,7 @@ impl TT {
         mv as u64
             | ((score as i16 as u16 as u64) << 16)
             | ((eval.clamp(-32000, 32000) as i16 as u16 as u64) << 32)
-            | ((depth as i8 as u8 as u64) << 48)
+            | ((depth.clamp(-128, 127) as i8 as u8 as u64) << 48)
             | ((bound as u64) << 56)
             | ((pv as u64) << 58)
             | (age << 59)
@@ -317,6 +317,9 @@ pub struct Searcher {
     stop: bool,
     root_depth: i32,
     use_nnue: bool,
+    /// Index in `keys` of the position just after the latest null move on the current line:
+    /// repetitions are not looked for across a null move (0 = no null move on the line).
+    null_key: usize,
     pub ext_stop: Option<Arc<AtomicBool>>,
     pub print_info: bool,
 }
@@ -420,6 +423,12 @@ params! {
     ttpv = 1, 0, 1;                  // reduce late moves less in positions that were on a principal variation before
     hist_eval = 1, 0, 1;             // bigger history bonus when the cutoff came in a position the evaluation thought was bad
     hind2 = 0, 0, 1;                 // hindsight extension already after a reduction of 2 instead of 3
+    // Features under test (phase 13); each is off until it has passed its matches.
+    deeper = 0, 0, 1;                // after a reduced search beats alpha, re-search one ply deeper or shallower by how far it beat it
+    cut2 = 0, 0, 1;                  // one more ply of reduction at an expected cut node that has no hash move
+    ttcap = 0, 0, 1;                 // reduce quiet moves one ply more when the hash move is a capture
+    caphist_lmr = 0, 0, 1;           // captures: reduction adjusted by the capture history
+    oppworse = 0, 0, 1;              // reverse futility: smaller margin when the opponent's last move worsened their evaluation
 }
 
 /// Correction history: for positions that share a pawn structure (or one side's piece
@@ -507,6 +516,7 @@ impl Searcher {
             stop: false,
             root_depth: 0,
             use_nnue: false,
+            null_key: 0,
             ext_stop: None,
             print_info: false,
         };
@@ -584,7 +594,10 @@ impl Searcher {
         if self.nodes >= self.limits.hard_nodes {
             self.stop = true;
         } else if self.nodes & 1023 == 0 {
-            self.shared_nodes.fetch_add(1024, Ordering::Relaxed);
+            // With several threads, "go nodes" counts all of them (the helpers have no limits).
+            if self.shared_nodes.fetch_add(1024, Ordering::Relaxed) + 1024 >= self.limits.hard_nodes {
+                self.stop = true;
+            }
             if self.stop_flag.load(Ordering::Relaxed) {
                 self.stop = true;
             }
@@ -641,14 +654,20 @@ impl Searcher {
         } else {
             v
         };
-        // Drift towards zero as the fifty-move counter grows.
-        let v = v * (200 - pos.halfmove.min(100) as i32) / 200;
         v.clamp(-MATE_BOUND + 1, MATE_BOUND - 1)
+    }
+
+    /// Drift towards zero as the fifty-move counter grows. Applied when an evaluation is used,
+    /// not before it is stored, because the hash table key does not include the counter.
+    #[inline(always)]
+    fn fifty(pos: &Position, v: i32) -> i32 {
+        v * (200 - pos.halfmove.min(100) as i32) / 200
     }
 
     /// The static evaluation `raw`, adjusted by the correction history.
     #[inline(always)]
     fn corrected(&self, pos: &Position, raw: i32) -> i32 {
+        let raw = Self::fifty(pos, raw);
         if self.p.corrhist == 0 {
             return raw;
         }
@@ -683,10 +702,16 @@ impl Searcher {
         if ply % 2 == 0 { -c } else { c }
     }
 
+    /// The fifty-move rule, unless the move that reached the limit gave checkmate.
+    #[inline(always)]
+    fn fifty_draw(pos: &Position) -> bool {
+        pos.halfmove >= 100 && !(pos.in_check() && pos.legal_moves().is_empty())
+    }
+
     #[inline(always)]
     fn is_repetition(&self, pos: &Position) -> bool {
         let n = self.keys.len();
-        let lim = (pos.halfmove as usize).min(n - 1);
+        let lim = (pos.halfmove as usize).min(n - 1).min(n - 1 - self.null_key);
         let mut i = 2;
         while i <= lim {
             if self.keys[n - 1 - i] == pos.hash {
@@ -834,11 +859,12 @@ impl Searcher {
         if self.stop {
             return 0;
         }
-        if pos.halfmove >= 100 || pos.insufficient_material() || self.is_repetition(pos) {
+        if pos.insufficient_material() || self.is_repetition(pos) || Self::fifty_draw(pos) {
             return self.draw_score(ply);
         }
         if ply >= MAX_PLY - 1 {
-            return self.evaluate(pos, ply);
+            let v = self.evaluate(pos, ply);
+            return Self::fifty(pos, v);
         }
         let in_check = pos.in_check();
         let tte = self.tt.probe(pos.hash);
@@ -896,7 +922,8 @@ impl Searcher {
                 }
                 // Futility: even winning the piece cleanly does not reach alpha.
                 if !m.is_promo() {
-                    let gain = stand + self.p.qs_fut + PIECE_VAL[pos.board[m.to()] as usize];
+                    let victim = if m.is_ep() { 100 } else { PIECE_VAL[pos.board[m.to()] as usize] };
+                    let gain = stand + self.p.qs_fut + victim;
                     if gain <= alpha {
                         if gain > best {
                             best = gain;
@@ -962,11 +989,16 @@ impl Searcher {
             return 0;
         }
         if !root {
-            if pos.halfmove >= 100 || pos.insufficient_material() || self.is_repetition(pos) {
+            if pos.insufficient_material() || self.is_repetition(pos) || Self::fifty_draw(pos) {
                 return self.draw_score(ply);
             }
             if ply >= MAX_PLY - 1 {
-                return if in_check { 0 } else { self.evaluate(pos, ply) };
+                return if in_check {
+                    0
+                } else {
+                    let v = self.evaluate(pos, ply);
+                    Self::fifty(pos, v)
+                };
             }
             alpha = alpha.max(mated_in(ply));
             beta = beta.min(MATE - ply as i32 - 1);
@@ -1056,12 +1088,22 @@ impl Searcher {
 
         if !pv_node && !in_check && !singular_search {
             // Reverse futility pruning
-            if depth <= 8 && eval - self.p.rfp_margin * (depth - improving as i32) >= beta && eval < MATE_BOUND {
+            let opp_worse = self.p.oppworse != 0
+                && ply >= 1
+                && self.frames[ply - 1].eval != EVAL_NONE
+                && static_eval + self.frames[ply - 1].eval > 1;
+            if depth <= 8
+                && eval - self.p.rfp_margin * (depth - improving as i32) + (opp_worse as i32) * self.p.rfp_margin / 3 >= beta
+                && eval < MATE_BOUND
+            {
                 return if self.p.rfp_blend != 0 && beta > -MATE_BOUND { (eval + beta) / 2 } else { eval };
             }
             // Razoring
             if depth <= 3 && eval + self.p.razor_margin * depth < alpha {
                 let s = self.qsearch(pos, alpha, beta, ply);
+                if self.stop {
+                    return 0;
+                }
                 if s < alpha {
                     return s;
                 }
@@ -1090,7 +1132,10 @@ impl Searcher {
                     }
                 }
                 self.keys.push(child.hash);
+                let saved_null = self.null_key;
+                self.null_key = self.keys.len() - 1;
                 let s = -self.search(&child, -beta, -beta + 1, depth - r, ply + 1, !cutnode);
+                self.null_key = saved_null;
                 self.keys.pop();
                 if self.stop {
                     return 0;
@@ -1256,10 +1301,19 @@ impl Searcher {
                     if sc >= 700_000_000 {
                         r -= 1; // killer or counter move
                     }
+                    if self.p.ttcap != 0 && tt_move.is_capture() {
+                        r += 1;
+                    }
                 } else {
                     r = if sc > 0 { r / 2 } else { r * 3 / 4 };
+                    if self.p.caphist_lmr != 0 && m.is_capture() {
+                        r -= (self.cap_hist[Self::cap_idx(pos, m)] as i32 / 5000).clamp(-2, 2);
+                    }
                 }
                 r += cutnode as i32;
+                if self.p.cut2 != 0 && cutnode && tt_move == Move::NONE {
+                    r += 1;
+                }
                 r -= pv_node as i32;
                 if self.p.ttpv != 0 && tt_pv && !pv_node {
                     r -= 1;
@@ -1274,7 +1328,14 @@ impl Searcher {
                 score = -self.search(&child, -alpha - 1, -alpha, d, ply + 1, true);
                 self.reduction[ply + 1] = 0;
                 if score > alpha && d < new_depth {
-                    score = -self.search(&child, -alpha - 1, -alpha, new_depth, ply + 1, !cutnode);
+                    let mut nd = new_depth;
+                    if self.p.deeper != 0 {
+                        nd += (score > best + 40 + 2 * new_depth) as i32;
+                        nd -= (score < best + new_depth) as i32;
+                    }
+                    if nd > d {
+                        score = -self.search(&child, -alpha - 1, -alpha, nd, ply + 1, !cutnode);
+                    }
                 }
             } else if !pv_node || moves_seen > 1 {
                 self.reduction[ply + 1] = 0;
@@ -1372,7 +1433,8 @@ impl Searcher {
                 && !in_check
                 && (best_move.is_none() || best_move.is_quiet())
                 && best.abs() < MATE_BOUND
-                && (best > static_eval) == !best_move.is_none()
+                && !(bound == B_LOWER && best <= static_eval)
+                && !(bound == B_UPPER && best >= static_eval)
                 && !(best_move.is_none() && fut_pruned)
             {
                 self.update_correction(pos, depth, best - static_eval);
@@ -1420,6 +1482,7 @@ impl Searcher {
         self.keys.clear();
         self.keys.extend_from_slice(history);
         self.keys.push(pos.hash);
+        self.null_key = 0;
         self.killers = [[Move::NONE; 2]; MAX_PLY + 2];
         self.root_nodes.iter_mut().for_each(|x| *x = 0);
         self.reduction = [0; MAX_PLY + 2];
@@ -1476,6 +1539,7 @@ impl Searcher {
                     // A fail-high at the root still tells us the best move.
                     if self.pv_len[0] > 0 {
                         result.best = self.pv[0][0];
+                        result.pv = self.pv[0][..self.pv_len[0]].to_vec();
                     }
                 } else {
                     break;
@@ -1535,7 +1599,7 @@ impl Searcher {
                 last_best = result.best;
                 last_score = score;
             }
-            if self.nodes >= limits.soft_nodes || (limits.soft_ms != u64::MAX && ms >= soft_ms) {
+            if self.nodes.max(self.shared_nodes.load(Ordering::Relaxed)) >= limits.soft_nodes || (limits.soft_ms != u64::MAX && ms >= soft_ms) {
                 break;
             }
             // Forced move or a mate already found: no point thinking longer on the clock.

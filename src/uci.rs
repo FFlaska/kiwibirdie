@@ -18,8 +18,10 @@ pub fn clock_limits(t: u64, inc: u64, movestogo: Option<u64>) -> Limits {
     let mtg = movestogo.unwrap_or(25).clamp(1, 25);
     let avail = t.saturating_sub(30).max(1);
     let soft = (avail / mtg + inc * 2 / 3).min(avail);
-    limits.soft_ms = (soft * 6 / 10).max(1);
     limits.hard_ms = (soft * TM_HARD_X10.load(Ordering::Relaxed) / 10).min(avail * 4 / 10).max(1);
+    // Below the ceiling even on a short clock (with little time left and a large increment the
+    // normal limit used to land above the ceiling, which also switched the smarter clock off).
+    limits.soft_ms = (soft * 6 / 10).min(limits.hard_ms * 3 / 4).max(1);
     limits
 }
 
@@ -27,9 +29,12 @@ pub fn run(threads: usize, locked: bool) {
     let stop = Arc::new(AtomicBool::new(false));
     // Set when the GUI says the opponent played the move Kiwibirdie was pondering on.
     let ponderhit = Arc::new(AtomicBool::new(false));
+    // Set by "stop" and "quit" only (not by "ponderhit"), so that turning a ponder search into a
+    // real one can never swallow a "stop" that arrived in between.
+    let hard_stop = Arc::new(AtomicBool::new(false));
     let (tx, rx) = mpsc::channel::<String>();
     {
-        let (stop, ponderhit) = (stop.clone(), ponderhit.clone());
+        let (stop, ponderhit, hard_stop) = (stop.clone(), ponderhit.clone(), hard_stop.clone());
         std::thread::spawn(move || {
             for line in std::io::stdin().lock().lines() {
                 let Ok(line) = line else { break };
@@ -37,19 +42,22 @@ pub fn run(threads: usize, locked: bool) {
                 // The flags are set and cleared here, in the order the commands arrive, so a
                 // "stop" or "ponderhit" sent right after a "go" is never lost.
                 if t == "go" || t.starts_with("go ") {
-                    stop.store(false, Ordering::Relaxed);
-                    ponderhit.store(false, Ordering::Relaxed);
+                    hard_stop.store(false, Ordering::SeqCst);
+                    stop.store(false, Ordering::SeqCst);
+                    ponderhit.store(false, Ordering::SeqCst);
                 } else if t == "ponderhit" {
-                    ponderhit.store(true, Ordering::Relaxed);
-                    stop.store(true, Ordering::Relaxed);
+                    ponderhit.store(true, Ordering::SeqCst);
+                    stop.store(true, Ordering::SeqCst);
                 } else if t == "stop" || t == "quit" {
-                    stop.store(true, Ordering::Relaxed);
+                    hard_stop.store(true, Ordering::SeqCst);
+                    stop.store(true, Ordering::SeqCst);
                 }
                 if tx.send(t).is_err() {
                     break;
                 }
             }
-            stop.store(true, Ordering::Relaxed);
+            hard_stop.store(true, Ordering::SeqCst);
+            stop.store(true, Ordering::SeqCst);
             let _ = tx.send("quit".into());
         });
     }
@@ -65,13 +73,15 @@ pub fn run(threads: usize, locked: bool) {
         let tok: Vec<&str> = line.split_whitespace().collect();
         match tok.first().copied() {
             Some("uci") => {
-                println!("id name Kiwibirdie 1.0.2");
+                println!("id name Kiwibirdie 1.0.3");
                 println!("id author FFlaska, with Claude Code");
                 println!("option name Hash type spin default 64 min 1 max 65536");
                 println!("option name Threads type spin default {} min 1 max {}", threads.clamp(1, crate::search::MAX_THREADS), crate::search::MAX_THREADS);
                 println!("option name EvalFile type string default <embedded>");
                 println!("option name Ponder type check default false");
                 println!("option name contempt type spin default {} min 0 max 100", crate::search::Params::defaults().contempt);
+                println!("option name tm_smart type spin default {} min 0 max 1", crate::search::TM_SMART.load(Ordering::Relaxed));
+                println!("option name tm_hard type spin default {} min 10 max 100", TM_HARD_X10.load(Ordering::Relaxed));
                 // Every search constant and feature switch (see Params in search.rs), so that match
                 // runners and tuners, which only pass options an engine announces, can set them.
                 for p in crate::search::Params::LIST.iter().filter(|p| p.0 != "contempt") {
@@ -90,7 +100,7 @@ pub fn run(threads: usize, locked: bool) {
                     match name.as_str() {
                         "hash" => {
                             if let Ok(mb) = value.parse::<usize>() {
-                                searcher.set_hash(mb);
+                                searcher.set_hash(mb.clamp(1, 65536));
                             }
                         }
                         "threads" => {
@@ -102,7 +112,9 @@ pub fn run(threads: usize, locked: bool) {
                         "evalfile" => {
                             if value == "<hce>" {
                                 nnue::disable();
-                            } else if value != "<embedded>" {
+                            } else if value == "<embedded>" || value.is_empty() {
+                                nnue::init_embedded();
+                            } else {
                                 if let Err(e) = nnue::load_file(&value) {
                                     println!("info string {}", e);
                                 }
@@ -170,7 +182,7 @@ pub fn run(threads: usize, locked: bool) {
                 };
                 let mut limits = Limits::infinite();
                 if let Some(d) = get("depth") {
-                    limits.depth = d as i32;
+                    limits.depth = d.clamp(1, crate::search::MAX_PLY as u64 - 1) as i32;
                 }
                 if let Some(n) = get("nodes") {
                     limits.soft_nodes = n;
@@ -189,20 +201,33 @@ pub fn run(threads: usize, locked: bool) {
                     }
                 }
                 let mut res;
+                // "go infinite" (and a bare "go") must not answer before "stop", even if the
+                // search runs out of depth first.
+                let infinite = tok.contains(&"infinite") || tok.len() == 1;
                 if tok.contains(&"ponder") {
                     // Thinking on the opponent's time: search without a clock until the GUI
                     // says "ponderhit" (the expected move was played: now search for real, with
                     // everything found so far still in the hash table) or "stop".
                     res = searcher.go(&pos, &history, Limits::infinite());
-                    while !stop.load(Ordering::Relaxed) {
+                    while !stop.load(Ordering::SeqCst) {
                         std::thread::sleep(std::time::Duration::from_millis(1));
                     }
-                    if ponderhit.swap(false, Ordering::Relaxed) {
-                        stop.store(false, Ordering::Relaxed);
-                        res = searcher.go(&pos, &history, limits);
+                    if ponderhit.swap(false, Ordering::SeqCst) {
+                        stop.store(false, Ordering::SeqCst);
+                        // a "stop" that came in meanwhile still counts
+                        if hard_stop.load(Ordering::SeqCst) {
+                            stop.store(true, Ordering::SeqCst);
+                        } else {
+                            res = searcher.go(&pos, &history, limits);
+                        }
                     }
                 } else {
                     res = searcher.go(&pos, &history, limits);
+                    if infinite {
+                        while !stop.load(Ordering::SeqCst) {
+                            std::thread::sleep(std::time::Duration::from_millis(1));
+                        }
+                    }
                 }
                 // The second move of the line is what Kiwibirdie expects in reply; the GUI may ponder on it.
                 let reply = res.pv.get(1).filter(|_| res.pv.first() == Some(&res.best)).filter(|r| {

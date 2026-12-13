@@ -135,9 +135,13 @@ pub fn run(think_secs: f64, engine_plays: bool, hash_mb: usize, threads: usize) 
                     continue;
                 }
                 "undo" | "u" => {
-                    if let Some(p) = past.pop() {
-                        pos = p;
-                        println!("Took back one move.");
+                    // When the engine plays, take back its reply as well, or it would simply
+                    // play the same move again.
+                    let n = if engine_plays { 2 } else { 1 };
+                    if past.len() >= n {
+                        pos = past[past.len() - n];
+                        past.truncate(past.len() - n);
+                        println!("Took back {}.", if n == 2 { "your move and the engine's reply" } else { "one move" });
                     } else {
                         println!("Nothing to undo.");
                     }

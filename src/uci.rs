@@ -73,7 +73,7 @@ pub fn run(threads: usize, locked: bool) {
         let tok: Vec<&str> = line.split_whitespace().collect();
         match tok.first().copied() {
             Some("uci") => {
-                println!("id name Kiwibirdie 1.0.3");
+                println!("id name Kiwibirdie 1.0.4");
                 println!("id author FFlaska, with Claude Code");
                 println!("option name Hash type spin default 64 min 1 max 65536");
                 println!("option name Threads type spin default {} min 1 max {}", threads.clamp(1, crate::search::MAX_THREADS), crate::search::MAX_THREADS);

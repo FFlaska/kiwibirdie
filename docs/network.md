@@ -16,7 +16,7 @@ layers 1-3 exist in 8 copies ("output buckets"), chosen by how many pieces are o
 their activation is the squared clipped value (SCReLU).
 ```
 
-The network that is in use at the time of writing has H = 1536 and Z = 10. Its file is 23.8 MB.
+The network that is in use at the time of writing has H = 2048 and Z = 10. Its file is 31.7 MB.
 
 ## Input features
 
@@ -53,7 +53,7 @@ Little-endian, no header. `H` = hidden size, `Z` = number of king zones.
 | 7 | layer 3 weights | f32 | 8*32 | bucket, input | |
 | 8 | layer 3 biases | f32 | 8 | | |
 
-The file is padded with zero bytes to a multiple of 64. For H = 1536, Z = 10 that is 23,811,648 bytes.
+The file is padded with zero bytes to a multiple of 64. For H = 1536, Z = 10 that is 23,811,648 bytes; for H = 2048, Z = 10 it is 31,742,528 bytes.
 
 ## Evaluating a position
 
@@ -85,7 +85,7 @@ non-zero bytes into layer 1; most of them are zero. That changes the result by r
 ## Check your implementation
 
 ```
-tools/train.sh --layout 10 --hidden 1536 --resume nets/checkpoints/NAME-N --check positions.txt
+tools/train.sh --layout 10 --hidden 2048 --resume nets/checkpoints/NAME-N --check positions.txt
 ```
 
 prints the trainer's own raw output for every FEN in the file. Your engine's `output` for the

@@ -18,7 +18,7 @@ point your chess GUI at it as a UCI engine. No arguments are needed.
 
 | Opponent | Conditions | Score |
 |---|---|---|
-| Stockfish 19 limited to its 3190 setting (`UCI_Elo=3190`) | 0.2 s a move, one thread each, 2000 games | 58.9 % |
+| Stockfish 19 limited to its 3190 setting (`UCI_Elo=3190`) | 0.2 s a move, one thread each, 7800 games | 59.5 % |
 | Stockfish 19 at full strength | 10 s + 0.1 s, eight threads each, 100 games (an earlier version) | 23 % |
 
 Measured on a laptop (Intel i9-14900HX) with [fastchess](https://github.com/Disservin/fastchess)
@@ -65,7 +65,7 @@ the network's incremental update), `kiwibirdie help`.
   iterative reduction, killer / counter-move / butterfly / continuation / capture histories,
   quiescence search, Lazy SMP.
 - **Evaluation:** a multi-layer NNUE with ten king zones:
-  (768 x 10 -> 1536) x 2, pairwise multiplied, -> 16 -> 32 -> 1, in 8 output buckets by piece
+  (768 x 10 -> 2048) x 2, pairwise multiplied, -> 16 -> 32 -> 1, in 8 output buckets by piece
   count. The file format and the arithmetic are in `docs/network.md`.
 - **Opening book** (`book-polyglot.bin`, in the standard Polyglot format), built from Leela
   Chess Zero's games. Used on Lichess through lichess-bot only, never in tests.
@@ -78,7 +78,7 @@ Chess Zero's self-play games. See `docs/training.md`.
 ```
 ./setup.sh                       # fetches bullet, fastchess, Stockfish and the test openings
 tools/get-data.sh year1          # about 95 GB to download
-tools/train.sh --name mynet --hidden 1536 --layout 10 --superbatches 906 data/binpack/year1.binpack
+tools/train.sh --name mynet --hidden 2048 --layout 10 --superbatches 1200 data/binpack/year1.binpack
 ```
 
 ## Testing a change

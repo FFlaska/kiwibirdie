@@ -27,7 +27,7 @@ const fn env_usize(v: Option<&str>, default: usize) -> usize {
 }
 
 /// Network shape, fixed at compile time (KIWI_HIDDEN / KIWI_KB environment variables).
-pub const HIDDEN: usize = env_usize(option_env!("KIWI_HIDDEN"), 1536);
+pub const HIDDEN: usize = env_usize(option_env!("KIWI_HIDDEN"), 2048);
 pub const KB: usize = env_usize(option_env!("KIWI_KB"), 10);
 const _: () = assert!(HIDDEN % 16 == 0 && (KB == 1 || KB == 4 || KB == 10));
 pub const INPUTS: usize = 768 * KB;

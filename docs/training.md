@@ -46,11 +46,11 @@ All in `trainer/src/main.rs`, changeable on the command line:
 
 Measured on a laptop RTX 4090 limited to 130 W. A desktop card should be clearly faster.
 
-| Network | Speed | 906 superbatches |
+| Network | Speed | Time |
 |---|---|---|
-| hidden 1536, alone | 3.3 million positions a second | 8 hours |
-| hidden 1536, with test matches loading the processor | 2.9 million | 9.3 hours |
-| hidden 2048 | about 2.0 - 2.4 million | about 11 - 12 hours |
+| hidden 1536, alone | 3.3 million positions a second | 8 hours for 906 superbatches |
+| hidden 1536, with test matches loading the processor | 2.9 million | 9.3 hours for 906 superbatches |
+| hidden 2048 (the network in use) | 2.0 million | 15 hours for 1200 superbatches |
 
 If the trainer is slower than the graphics card can go, the data-loading threads are the
 bottleneck: keep test matches off the cores they run on.
@@ -65,6 +65,7 @@ comparable between runs on the same data and settings):
 | one wide layer, hidden 1536, 4 king zones, year 1 | 0.01379 |
 | multi-layer, hidden 1536, 4 king zones, year 1 | 0.01243 |
 | multi-layer, hidden 1536, 10 king zones, year 1 | 0.01221 |
+| multi-layer, hidden 2048, 10 king zones, year 1, 1200 superbatches (in use) | 0.01196 |
 
 A lower loss usually means a stronger network, but only matches decide (doc 5). A bigger
 network is also slower in the engine, which costs depth.
@@ -73,11 +74,11 @@ network is also slower in the engine, which costs depth.
 
 ```
 tools/get-data.sh year1
-tools/train.sh --name mynet --hidden 1536 --layout 10 --superbatches 906 data/binpack/year1.binpack
+tools/train.sh --name mynet --hidden 2048 --layout 10 --superbatches 1200 data/binpack/year1.binpack
 # interrupted? continue from the last checkpoint:
-tools/train.sh --name mynet --hidden 1536 --layout 10 --superbatches 906 --resume nets/checkpoints/mynet-450 --start 451 data/binpack/year1.binpack
+tools/train.sh --name mynet --hidden 2048 --layout 10 --superbatches 1200 --resume nets/checkpoints/mynet-600 --start 601 data/binpack/year1.binpack
 # the network file for the engine:
-nets/checkpoints/mynet-906/quantised.bin
+nets/checkpoints/mynet-1200/quantised.bin
 ```
 
 Training cannot be paused and resumed mid-superbatch; it restarts from the last saved checkpoint.
